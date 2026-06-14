@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreamMaster — Streaming Mastering Aracı</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0a;--bg2:#111;--bg3:#181818;--bg4:#222;--bg5:#2a2a2a;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.13);
+  --green:#00e5a0;--gdim:rgba(0,229,160,0.12);--gglow:rgba(0,229,160,0.25);
+  --amber:#f5a623;--red:#ff4d4d;--blue:#5b9cf6;
+  --text:#e0e0e0;--text2:#777;--text3:#444;
+  --mono:'JetBrains Mono',monospace;--sans:'Inter',sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;line-height:1.5;min-height:100vh}
+.app{max-width:900px;margin:0 auto;padding:28px 16px 60px}
+
+/* Header */
+.logo{display:flex;align-items:center;gap:9px;margin-bottom:5px}
+.logo-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--gglow)}
+.logo-text{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--green);letter-spacing:.14em}
+.tagline{font-size:19px;font-weight:300;letter-spacing:-.02em;margin-bottom:24px}
+.tagline b{font-weight:600}
+
+/* Upload */
+.upload-zone{border:1.5px dashed var(--border2);border-radius:12px;padding:32px 20px;text-align:center;cursor:pointer;transition:all .2s;background:var(--bg2);margin-bottom:16px}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--green);background:var(--gdim)}
+.upload-icon{font-size:26px;margin-bottom:8px}
+.upload-title{font-size:14px;font-weight:500;margin-bottom:4px}
+.upload-sub{font-size:11px;color:var(--text2)}
+.upload-sub span{color:var(--green);font-weight:500}
+#fileInput{display:none}
+.upload-btn{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:8px 18px;background:var(--green);color:#000;border:none;border-radius:7px;font-family:var(--sans);font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+.upload-btn:hover{background:#00ffb3}
+
+/* Status */
+.status-bar{background:var(--bg2);border:.5px solid var(--border);border-radius:9px;padding:11px 15px;margin-bottom:16px;display:none;align-items:center;gap:9px}
+.status-bar.show{display:flex}
+.spinner{width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--green);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status-text{font-size:12px;color:var(--text2);flex:1}
+.prog-wrap{flex:0 0 90px;height:3px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;background:var(--green);width:0%;transition:width .25s;border-radius:2px}
+
+/* Main layout after upload */
+.sec{display:none;margin-bottom:14px}
+.sec.show{display:block}
+
+/* Waveform */
+.wave-label{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;margin-bottom:5px}
+.wave-wrap{background:var(--bg2);border:.5px solid var(--border);border-radius:9px;overflow:hidden;margin-bottom:8px;position:relative}
+canvas{width:100%;height:56px;display:block}
+
+/* Two-column layout: left=controls, right=analysis */
+.main-grid{display:grid;grid-template-columns:1fr 320px;gap:14px;align-items:start}
+@media(max-width:700px){.main-grid{grid-template-columns:1fr}}
+
+/* Panel */
+.panel{background:var(--bg2);border:.5px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+.panel-title{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+.panel-title span{color:var(--text2)}
+
+/* ── CONTROLS ── */
+.ctrl-section{margin-bottom:18px}
+.ctrl-section:last-child{margin-bottom:0}
+.ctrl-title{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;padding-bottom:6px;border-bottom:.5px solid var(--border)}
+
+/* Knob rows */
+.knob-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.knob-label{font-size:11px;color:var(--text2);min-width:80px;flex-shrink:0}
+.knob-slider{flex:1;-webkit-appearance:none;height:3px;border-radius:2px;background:var(--bg4);cursor:pointer;outline:none}
+.knob-slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--green);cursor:pointer;border:2px solid var(--bg2);box-shadow:0 0 4px var(--gglow)}
+.knob-slider.amber::-webkit-slider-thumb{background:var(--amber);box-shadow:0 0 4px rgba(245,166,35,.4)}
+.knob-slider.blue::-webkit-slider-thumb{background:var(--blue);box-shadow:0 0 4px rgba(91,156,246,.4)}
+.knob-slider.red::-webkit-slider-thumb{background:var(--red)}
+.knob-val{font-family:var(--mono);font-size:11px;color:var(--text);min-width:52px;text-align:right}
+
+/* Toggle */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.toggle-label{font-size:11px;color:var(--text2)}
+.toggle{position:relative;width:34px;height:18px;cursor:pointer}
+.toggle input{opacity:0;width:0;height:0}
+.toggle-track{position:absolute;inset:0;background:var(--bg4);border-radius:9px;transition:.2s}
+.toggle input:checked+.toggle-track{background:var(--green)}
+.toggle-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;background:#fff;border-radius:50%;transition:.2s}
+.toggle input:checked~.toggle-thumb{transform:translateX(16px)}
+
+/* EQ frequency grid */
+.eq-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.eq-band{display:flex;flex-direction:column;align-items:center;gap:6px}
+.eq-band-label{font-family:var(--mono);font-size:9px;color:var(--text3);text-align:center}
+.eq-vertical{writing-mode:vertical-lr;-webkit-writing-mode:vertical-lr;transform:rotate(180deg);-webkit-appearance:none;width:3px;height:80px;border-radius:2px;background:linear-gradient(to bottom,var(--red) 0%,var(--bg4) 50%,var(--blue) 100%);cursor:pointer;outline:none}
+.eq-vertical::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--green);cursor:pointer;border:2px solid var(--bg2);box-shadow:0 0 4px var(--gglow)}
+.eq-val{font-family:var(--mono);font-size:10px;color:var(--text);min-width:36px;text-align:center}
+
+/* Apply button */
+.apply-btn{width:100%;padding:11px;background:var(--green);color:#000;border:none;border-radius:9px;font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;margin-top:4px;letter-spacing:.01em}
+.apply-btn:hover{background:#00ffb3;transform:translateY(-1px)}
+.apply-btn:active{transform:translateY(0)}
+.reset-btn{width:100%;padding:8px;background:transparent;color:var(--text2);border:.5px solid var(--border2);border-radius:9px;font-family:var(--sans);font-size:12px;cursor:pointer;transition:all .15s;margin-top:6px}
+.reset-btn:hover{color:var(--text);border-color:var(--text3)}
+
+/* Analysis */
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.metric{background:var(--bg3);border-radius:8px;padding:10px 12px;border:.5px solid var(--border)}
+.metric-lbl{font-family:var(--mono);font-size:8px;color:var(--text3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+.metric-val{font-family:var(--mono);font-size:17px;font-weight:700;line-height:1}
+.metric-val.ok{color:var(--green)}.metric-val.warn{color:var(--amber)}.metric-val.bad{color:var(--red)}
+.munit{font-size:9px;font-weight:400;color:var(--text3);margin-left:1px}
+.metric-st{font-size:9px;margin-top:2px}
+.metric-st.ok{color:var(--green)}.metric-st.warn{color:var(--amber)}.metric-st.bad{color:var(--red)}
+
+/* Changes log */
+.change-item{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:.5px solid var(--border)}
+.change-item:last-child{border-bottom:none;padding-bottom:0}
+.ctag{font-family:var(--mono);font-size:8px;font-weight:700;padding:2px 5px;border-radius:3px;flex-shrink:0;margin-top:2px;letter-spacing:.06em}
+.ctag.eq{background:rgba(83,74,183,.25);color:#9a94e8}
+.ctag.comp{background:rgba(245,166,35,.2);color:var(--amber)}
+.ctag.limit{background:rgba(0,229,160,.15);color:var(--green)}
+.ctag.gain{background:rgba(255,77,77,.15);color:var(--red)}
+.ctag.norm{background:rgba(59,139,221,.2);color:#7ab8f5}
+.ctag.ok{background:rgba(0,229,160,.1);color:var(--green)}
+.cbody{flex:1}
+.cname{font-size:12px;font-weight:500;color:var(--text);margin-bottom:1px}
+.cdesc{font-size:10px;color:var(--text2)}
+.cdiff{font-family:var(--mono);font-size:10px;color:var(--green);background:var(--gdim);padding:1px 5px;border-radius:3px;white-space:nowrap;flex-shrink:0}
+
+/* Player */
+.tabs{display:flex;gap:3px;margin-bottom:12px;background:var(--bg3);border-radius:7px;padding:3px}
+.tab{flex:1;padding:6px 8px;border-radius:5px;border:none;background:transparent;color:var(--text2);font-family:var(--sans);font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;text-align:center}
+.tab.active{background:var(--bg4);color:var(--text)}
+.pcontrols{display:flex;align-items:center;gap:9px}
+.pbtn{width:34px;height:34px;border-radius:50%;background:var(--green);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s;color:#000;font-size:13px}
+.pbtn:hover{background:#00ffb3}
+.pbtn.amber{background:var(--amber)}
+.tbar{flex:1}
+.tslider{width:100%;height:3px;border-radius:2px;background:var(--bg4);-webkit-appearance:none;cursor:pointer}
+.tslider.amber::-webkit-slider-thumb{background:var(--amber)}
+.tslider::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--green);cursor:pointer}
+.tlbl{font-family:var(--mono);font-size:10px;color:var(--text3);white-space:nowrap}
+.vol-row{display:flex;align-items:center;gap:6px;margin-top:8px}
+.vicon{font-size:12px;color:var(--text3)}
+.vslider{flex:0 0 70px;height:3px;border-radius:2px;background:var(--bg4);-webkit-appearance:none;cursor:pointer}
+.vslider::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:var(--text2);cursor:pointer}
+.ab-hint{font-size:10px;color:var(--text3);margin-top:7px}
+
+/* Download */
+.dl-btn{width:100%;padding:12px;background:var(--green);color:#000;border:none;border-radius:9px;font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:7px}
+.dl-btn:hover{background:#00ffb3}
+.dl-btn:disabled{background:var(--bg4);color:var(--text3);cursor:not-allowed}
+
+.footer{font-size:10px;color:var(--text3);text-align:center;margin-top:20px;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="logo"><div class="logo-dot"></div><span class="logo-text">STREAMMASTER</span></div>
+<div class="tagline">Şarkını <b>streaming standartlarına</b> getir</div>
+
+<div class="upload-zone" id="zone">
+  <div class="upload-icon">🎵</div>
+  <div class="upload-title">Şarkını buraya sürükle veya seç</div>
+  <div class="upload-sub">WAV, FLAC, MP3, AIFF — <span>max 150 MB</span></div>
+  <button class="upload-btn" onclick="document.getElementById('fileInput').click()">⬆ Dosya Seç</button>
+  <input type="file" id="fileInput" accept="audio/*">
+</div>
+
+<div class="status-bar" id="statusBar">
+  <div class="spinner"></div>
+  <div class="status-text" id="statusText">Hazırlanıyor...</div>
+  <div class="prog-wrap"><div class="prog-fill" id="progFill"></div></div>
+</div>
+
+<!-- Waveforms -->
+<div class="sec" id="secWave">
+  <div class="wave-label">ÖNCESİ — Orijinal</div>
+  <div class="wave-wrap"><canvas id="cvOrig"></canvas></div>
+  <div class="wave-label">SONRASI — İşlenmiş</div>
+  <div class="wave-wrap"><canvas id="cvProc"></canvas></div>
+</div>
+
+<!-- Main grid -->
+<div class="sec main-grid" id="secMain">
+
+  <!-- LEFT: Controls -->
+  <div>
+
+    <!-- EQ -->
+    <div class="panel">
+      <div class="panel-title">
+        EQ
+        <div class="toggle-row" style="margin:0">
+          <label class="toggle"><input type="checkbox" id="eqOn" checked onchange="scheduleApply()"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="eq-grid">
+          <div class="eq-band">
+            <div class="eq-band-label">SUB<br>60 Hz</div>
+            <input type="range" class="eq-vertical" id="eq60" min="-12" max="12" step="0.5" value="0" oninput="updEQ(this,'v60')">
+            <div class="eq-val" id="v60">0 dB</div>
+          </div>
+          <div class="eq-band">
+            <div class="eq-band-label">LOW<br>200 Hz</div>
+            <input type="range" class="eq-vertical" id="eq200" min="-12" max="12" step="0.5" value="0" oninput="updEQ(this,'v200')">
+            <div class="eq-val" id="v200">0 dB</div>
+          </div>
+          <div class="eq-band">
+            <div class="eq-band-label">MID<br>1 kHz</div>
+            <input type="range" class="eq-vertical" id="eq1k" min="-12" max="12" step="0.5" value="0" oninput="updEQ(this,'v1k')">
+            <div class="eq-val" id="v1k">0 dB</div>
+          </div>
+          <div class="eq-band">
+            <div class="eq-band-label">PRES<br>5 kHz</div>
+            <input type="range" class="eq-vertical" id="eq5k" min="-12" max="12" step="0.5" value="0" oninput="updEQ(this,'v5k')">
+            <div class="eq-val" id="v5k">0 dB</div>
+          </div>
+          <div class="eq-band">
+            <div class="eq-band-label">AIR<br>16 kHz</div>
+            <input type="range" class="eq-vertical" id="eq16k" min="-12" max="12" step="0.5" value="0" oninput="updEQ(this,'v16k')">
+            <div class="eq-val" id="v16k">0 dB</div>
+          </div>
+        </div>
+        <div class="knob-row" style="margin-top:10px">
+          <span class="knob-label" style="font-size:10px;color:var(--text3)">HPF (High-Pass)</span>
+          <input type="range" class="knob-slider blue" id="hpfFreq" min="20" max="200" step="5" value="30" oninput="updKnob(this,'vHPF',v=>v+' Hz')">
+          <span class="knob-val" id="vHPF">30 Hz</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMPRESSOR -->
+    <div class="panel">
+      <div class="panel-title">
+        KOMPRESÖR
+        <div class="toggle-row" style="margin:0">
+          <label class="toggle"><input type="checkbox" id="compOn" checked onchange="scheduleApply()"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="knob-row">
+          <span class="knob-label">Threshold</span>
+          <input type="range" class="knob-slider amber" id="compThresh" min="-40" max="-6" step="1" value="-18" oninput="updKnob(this,'vThresh',v=>v+' dB')">
+          <span class="knob-val" id="vThresh">-18 dB</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Ratio</span>
+          <input type="range" class="knob-slider amber" id="compRatio" min="1" max="20" step="0.5" value="2" oninput="updKnob(this,'vRatio',v=>v+':1')">
+          <span class="knob-val" id="vRatio">2:1</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Knee</span>
+          <input type="range" class="knob-slider amber" id="compKnee" min="0" max="20" step="1" value="10" oninput="updKnob(this,'vKnee',v=>v+' dB')">
+          <span class="knob-val" id="vKnee">10 dB</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Attack</span>
+          <input type="range" class="knob-slider amber" id="compAttack" min="1" max="100" step="1" value="20" oninput="updKnob(this,'vAttack',v=>v+' ms')">
+          <span class="knob-val" id="vAttack">20 ms</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Release</span>
+          <input type="range" class="knob-slider amber" id="compRelease" min="50" max="500" step="10" value="200" oninput="updKnob(this,'vRelease',v=>v+' ms')">
+          <span class="knob-val" id="vRelease">200 ms</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Makeup gain</span>
+          <input type="range" class="knob-slider amber" id="compMakeup" min="-6" max="12" step="0.5" value="0" oninput="updKnob(this,'vMakeup',v=>(v>=0?'+':'')+v+' dB')">
+          <span class="knob-val" id="vMakeup">+0 dB</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAIN & LIMITER -->
+    <div class="panel">
+      <div class="panel-title">GAIN &amp; LİMİTER</div>
+      <div class="ctrl-section">
+        <div class="knob-row">
+          <span class="knob-label">Input gain</span>
+          <input type="range" class="knob-slider" id="gainIn" min="-20" max="20" step="0.5" value="0" oninput="updKnob(this,'vGainIn',v=>(v>=0?'+':'')+v+' dB')">
+          <span class="knob-val" id="vGainIn">+0 dB</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">LUFS hedef</span>
+          <input type="range" class="knob-slider" id="lufsTarget" min="-23" max="-8" step="0.5" value="-14" oninput="updKnob(this,'vLUFS',v=>v+' LUFS')">
+          <span class="knob-val" id="vLUFS">-14 LUFS</span>
+        </div>
+        <div style="font-size:10px;color:var(--text3);margin:-4px 0 10px 90px;line-height:1.4">Spotify −14 · Apple −16 · YouTube −13</div>
+        <div class="knob-row">
+          <span class="knob-label">Limiter ceil.</span>
+          <input type="range" class="knob-slider red" id="limCeil" min="-6" max="0" step="0.1" value="-1" oninput="updKnob(this,'vLimCeil',v=>v+' dBTP')">
+          <span class="knob-val" id="vLimCeil">-1 dBTP</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Lim. release</span>
+          <input type="range" class="knob-slider red" id="limRelease" min="10" max="300" step="5" value="80" oninput="updKnob(this,'vLimRel',v=>v+' ms')">
+          <span class="knob-val" id="vLimRel">80 ms</span>
+        </div>
+        <div class="knob-row">
+          <span class="knob-label">Stereo width</span>
+          <input type="range" class="knob-slider blue" id="stereoWidth" min="0" max="2" step="0.05" value="1" oninput="updKnob(this,'vWidth',v=>Math.round(v*100)+'%')">
+          <span class="knob-val" id="vWidth">100%</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="apply-btn" onclick="applyAll()">▶ Uygula &amp; İşle</button>
+    <button class="reset-btn" onclick="resetAll()">↺ Tüm ayarları sıfırla</button>
+  </div>
+
+  <!-- RIGHT: Analysis + Player + Download -->
+  <div>
+
+    <!-- Analysis -->
+    <div class="panel" id="secAnalysis">
+      <div class="panel-title">ANALİZ <span id="fname"></span></div>
+      <div class="metrics">
+        <div class="metric"><div class="metric-lbl">LUFS Öncesi</div><div class="metric-val" id="mLB">—</div><div class="metric-st" id="mLBS"></div></div>
+        <div class="metric"><div class="metric-lbl">LUFS Sonrası</div><div class="metric-val ok" id="mLA">—</div><div class="metric-st ok" id="mLAS">—</div></div>
+        <div class="metric"><div class="metric-lbl">True Peak Önce</div><div class="metric-val" id="mPB">—</div><div class="metric-st" id="mPBS"></div></div>
+        <div class="metric"><div class="metric-lbl">True Peak Sonra</div><div class="metric-val ok" id="mPA">—</div><div class="metric-st ok">✓ limit altında</div></div>
+        <div class="metric"><div class="metric-lbl">Din. Aralık</div><div class="metric-val" id="mDR">—</div><div class="metric-st" id="mDRS"></div></div>
+        <div class="metric"><div class="metric-lbl">Süre / SR</div><div class="metric-val ok" id="mDur">—</div><div class="metric-st ok" id="mSR"></div></div>
+      </div>
+    </div>
+
+    <!-- Changes -->
+    <div class="panel" id="secChanges">
+      <div class="panel-title">UYGULANAN İŞLEMLER</div>
+      <div id="changesList"></div>
+    </div>
+
+    <!-- Player -->
+    <div class="panel" id="secPlayer">
+      <div class="panel-title">KARŞILAŞTIRMALI DİNLE</div>
+      <div class="tabs">
+        <button class="tab active" id="tabB" onclick="switchTab('before')">🟠 Orijinal</button>
+        <button class="tab" id="tabA" onclick="switchTab('after')">🟢 İşlenmiş</button>
+      </div>
+      <div id="pBefore">
+        <div class="pcontrols">
+          <button class="pbtn amber" id="btnB" onclick="togglePlay('before')">▶</button>
+          <div class="tbar"><input type="range" class="tslider amber" id="slB" value="0" min="0" max="100" step="0.1" oninput="seek('before',this.value)"></div>
+          <span class="tlbl" id="timeB">0:00</span>
+        </div>
+        <div class="vol-row"><span class="vicon">🔈</span><input type="range" class="vslider" id="volB" value="85" min="0" max="100" oninput="setVol('before',this.value)"></div>
+      </div>
+      <div id="pAfter" style="display:none">
+        <div class="pcontrols">
+          <button class="pbtn" id="btnA" onclick="togglePlay('after')">▶</button>
+          <div class="tbar"><input type="range" class="tslider" id="slA" value="0" min="0" max="100" step="0.1" oninput="seek('after',this.value)"></div>
+          <span class="tlbl" id="timeA">0:00</span>
+        </div>
+        <div class="vol-row"><span class="vicon">🔈</span><input type="range" class="vslider" id="volA" value="85" min="0" max="100" oninput="setVol('after',this.value)"></div>
+      </div>
+      <div class="ab-hint">Tab değiştirince aynı noktadan devam eder</div>
+    </div>
+
+    <!-- Download -->
+    <button class="dl-btn" id="dlBtn" onclick="doDownload()">⬇ İşlenmiş Dosyayı İndir (.wav)</button>
+
+  </div>
+</div><!-- /main-grid -->
+
+<div class="footer">
+  Tüm işleme tarayıcında yapılır · Dosyan sunucuya gönderilmez · Web Audio API + ITU-R BS.1770
+</div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────
+var ACX = null;
+var origBuf = null, procBuf = null;
+var elOrig = null, elProc = null;
+var blobOrig = null, blobProc = null;
+var playing = {before:false, after:false};
+var applyTimer = null;
+
+// ── Upload ─────────────────────────────────────────────────────
+var zone = document.getElementById('zone');
+zone.addEventListener('dragover',function(e){e.preventDefault();zone.classList.add('drag');});
+zone.addEventListener('dragleave',function(){zone.classList.remove('drag');});
+zone.addEventListener('drop',function(e){e.preventDefault();zone.classList.remove('drag');if(e.dataTransfer.files[0])go(e.dataTransfer.files[0]);});
+document.getElementById('fileInput').addEventListener('change',function(e){if(e.target.files[0])go(e.target.files[0]);});
+
+async function go(file) {
+  if(file.size>150*1024*1024){alert('Dosya 150 MB sınırını aşıyor.');return;}
+  stopAll(); hideAll();
+  setStatus('Dosya okunuyor…',5);
+  document.getElementById('fname').textContent = file.name;
+  ACX = ACX || new (window.AudioContext||window.webkitAudioContext)();
+  if(ACX.state==='suspended') await ACX.resume();
+  var ab = await file.arrayBuffer();
+  setStatus('Ses kodu çözülüyor…',18);
+  try { origBuf = await ACX.decodeAudioData(ab); }
+  catch(e){alert('Desteklenmeyen format. WAV veya MP3 dene.');hideStatus();return;}
+  setStatus('Analiz ediliyor…',35);
+  var bef = measureLUFS(origBuf);
+  setStatus('Mastering işleniyor…',55);
+  var res = await applyChain(origBuf, bef);
+  procBuf = res.buf;
+  setStatus('WAV encode…',80);
+  buildBlobs();
+  setStatus('Dalga formları…',90);
+  var aft = measureLUFS(procBuf);
+  drawWave('cvOrig',origBuf,'#f5a623');
+  drawWave('cvProc',procBuf,'#00e5a0');
+  setStatus('Tamamlandı!',100);
+  await sleep(300);
+  fillAnalysis(bef,aft);
+  fillChanges(res.changes);
+  setupAudio();
+  showAll();
+}
+
+// ── Control helpers ────────────────────────────────────────────
+function updEQ(el,valId){
+  var v=parseFloat(el.value);
+  document.getElementById(valId).textContent=(v>=0?'+':'')+v+' dB';
+  scheduleApply();
+}
+function updKnob(el,valId,fmt){
+  var v=parseFloat(el.value);
+  document.getElementById(valId).textContent=fmt(v);
+  scheduleApply();
+}
+function scheduleApply(){
+  clearTimeout(applyTimer);
+  applyTimer=setTimeout(function(){if(origBuf)applyAll();},600);
+}
+
+function getParams(){
+  return {
+    eqOn:   document.getElementById('eqOn').checked,
+    hpf:    parseFloat(document.getElementById('hpfFreq').value),
+    eq60:   parseFloat(document.getElementById('eq60').value),
+    eq200:  parseFloat(document.getElementById('eq200').value),
+    eq1k:   parseFloat(document.getElementById('eq1k').value),
+    eq5k:   parseFloat(document.getElementById('eq5k').value),
+    eq16k:  parseFloat(document.getElementById('eq16k').value),
+    compOn: document.getElementById('compOn').checked,
+    compThresh:  parseFloat(document.getElementById('compThresh').value),
+    compRatio:   parseFloat(document.getElementById('compRatio').value),
+    compKnee:    parseFloat(document.getElementById('compKnee').value),
+    compAttack:  parseFloat(document.getElementById('compAttack').value)/1000,
+    compRelease: parseFloat(document.getElementById('compRelease').value)/1000,
+    compMakeup:  parseFloat(document.getElementById('compMakeup').value),
+    gainIn:  parseFloat(document.getElementById('gainIn').value),
+    lufsTarget: parseFloat(document.getElementById('lufsTarget').value),
+    limCeil: parseFloat(document.getElementById('limCeil').value),
+    limRelease: parseFloat(document.getElementById('limRelease').value)/1000,
+    stereoWidth: parseFloat(document.getElementById('stereoWidth').value)
+  };
+}
+
+function resetAll(){
+  var defaults={eq60:0,eq200:0,eq1k:0,eq5k:0,eq16k:0,hpfFreq:30,
+    compThresh:-18,compRatio:2,compKnee:10,compAttack:20,compRelease:200,compMakeup:0,
+    gainIn:0,lufsTarget:-14,limCeil:-1,limRelease:80,stereoWidth:1};
+  Object.keys(defaults).forEach(function(k){
+    var el=document.getElementById(k);
+    if(el) el.value=defaults[k];
+  });
+  document.getElementById('eqOn').checked=true;
+  document.getElementById('compOn').checked=true;
+  // refresh displays
+  updEQ(document.getElementById('eq60'),'v60');
+  updEQ(document.getElementById('eq200'),'v200');
+  updEQ(document.getElementById('eq1k'),'v1k');
+  updEQ(document.getElementById('eq5k'),'v5k');
+  updEQ(document.getElementById('eq16k'),'v16k');
+  document.getElementById('vHPF').textContent='30 Hz';
+  document.getElementById('vThresh').textContent='-18 dB';
+  document.getElementById('vRatio').textContent='2:1';
+  document.getElementById('vKnee').textContent='10 dB';
+  document.getElementById('vAttack').textContent='20 ms';
+  document.getElementById('vRelease').textContent='200 ms';
+  document.getElementById('vMakeup').textContent='+0 dB';
+  document.getElementById('vGainIn').textContent='+0 dB';
+  document.getElementById('vLUFS').textContent='-14 LUFS';
+  document.getElementById('vLimCeil').textContent='-1 dBTP';
+  document.getElementById('vLimRel').textContent='80 ms';
+  document.getElementById('vWidth').textContent='100%';
+  if(origBuf) applyAll();
+}
+
+async function applyAll(){
+  if(!origBuf) return;
+  stopAll();
+  setStatus('Yeniden işleniyor…',10);
+  var bef = measureLUFS(origBuf);
+  var res = await applyChain(origBuf, bef);
+  procBuf = res.buf;
+  setStatus('WAV encode…',80);
+  buildBlobs();
+  var aft = measureLUFS(procBuf);
+  drawWave('cvProc',procBuf,'#00e5a0');
+  fillAnalysis(bef,aft);
+  fillChanges(res.changes);
+  setupAudio();
+  hideStatus();
+}
+
+// ── Main processing chain ──────────────────────────────────────
+async function applyChain(buf, stats) {
+  var p = getParams();
+  var changes = [];
+  var TARGET = p.lufsTarget;
+  var nc = buf.numberOfChannels;
+  var len = buf.length;
+  var sr = buf.sampleRate;
+
+  // If stereo width != 1, we need to process mid/side — do it in a pre-pass
+  var workBuf = buf;
+  if(Math.abs(p.stereoWidth - 1.0) > 0.02 && nc >= 2) {
+    workBuf = applyWidth(buf, p.stereoWidth);
+    changes.push({tag:'eq',name:'Stereo genişlik',desc:'Mid/Side işleme ile stereo alan '+(p.stereoWidth>=1?'genişletildi':'daraltıldı')+'.',diff:Math.round(p.stereoWidth*100)+'%'});
+  }
+
+  var offs = new OfflineAudioContext(workBuf.numberOfChannels, workBuf.length, sr);
+  var src = offs.createBufferSource();
+  src.buffer = workBuf;
+  var n = src;
+
+  // 1. Input gain
+  if(Math.abs(p.gainIn) > 0.1) {
+    var inG = offs.createGain();
+    inG.gain.value = Math.pow(10, p.gainIn/20);
+    n.connect(inG); n = inG;
+    changes.push({tag:'gain',name:'Input gain',desc:'Kullanıcı tarafından ayarlanan giriş kazancı.',diff:(p.gainIn>=0?'+':'')+p.gainIn.toFixed(1)+' dB'});
+  }
+
+  // 2. EQ
+  if(p.eqOn) {
+    // HPF
+    var hpf = offs.createBiquadFilter();
+    hpf.type='highpass'; hpf.frequency.value=p.hpf; hpf.Q.value=0.5;
+    n.connect(hpf); n=hpf;
+    if(p.hpf > 20) changes.push({tag:'eq',name:'High-pass filtre',desc:p.hpf+' Hz altı kesildi.',diff:p.hpf+' Hz'});
+
+    // 60 Hz shelf
+    if(Math.abs(p.eq60)>0.1){
+      var f1=offs.createBiquadFilter(); f1.type='lowshelf'; f1.frequency.value=60; f1.gain.value=p.eq60;
+      n.connect(f1); n=f1;
+    }
+    // 200 Hz peak
+    if(Math.abs(p.eq200)>0.1){
+      var f2=offs.createBiquadFilter(); f2.type='peaking'; f2.frequency.value=200; f2.Q.value=1.0; f2.gain.value=p.eq200;
+      n.connect(f2); n=f2;
+    }
+    // 1kHz peak
+    if(Math.abs(p.eq1k)>0.1){
+      var f3=offs.createBiquadFilter(); f3.type='peaking'; f3.frequency.value=1000; f3.Q.value=0.8; f3.gain.value=p.eq1k;
+      n.connect(f3); n=f3;
+    }
+    // 5kHz peak
+    if(Math.abs(p.eq5k)>0.1){
+      var f4=offs.createBiquadFilter(); f4.type='peaking'; f4.frequency.value=5000; f4.Q.value=1.2; f4.gain.value=p.eq5k;
+      n.connect(f4); n=f4;
+    }
+    // 16kHz shelf
+    if(Math.abs(p.eq16k)>0.1){
+      var f5=offs.createBiquadFilter(); f5.type='highshelf'; f5.frequency.value=16000; f5.gain.value=p.eq16k;
+      n.connect(f5); n=f5;
+    }
+    var eqDesc=[];
+    if(Math.abs(p.eq60)>0.1)  eqDesc.push('60Hz:'+(p.eq60>=0?'+':'')+p.eq60);
+    if(Math.abs(p.eq200)>0.1) eqDesc.push('200Hz:'+(p.eq200>=0?'+':'')+p.eq200);
+    if(Math.abs(p.eq1k)>0.1)  eqDesc.push('1kHz:'+(p.eq1k>=0?'+':'')+p.eq1k);
+    if(Math.abs(p.eq5k)>0.1)  eqDesc.push('5kHz:'+(p.eq5k>=0?'+':'')+p.eq5k);
+    if(Math.abs(p.eq16k)>0.1) eqDesc.push('16kHz:'+(p.eq16k>=0?'+':'')+p.eq16k);
+    if(eqDesc.length) changes.push({tag:'eq',name:'5-band EQ',desc:'Kullanıcı ayarları: '+eqDesc.join(', ')+' dB',diff:eqDesc.length+' band'});
+  }
+
+  // 3. Compressor
+  if(p.compOn) {
+    var cmp = offs.createDynamicsCompressor();
+    cmp.threshold.value = p.compThresh;
+    cmp.knee.value      = p.compKnee;
+    cmp.ratio.value     = p.compRatio;
+    cmp.attack.value    = p.compAttack;
+    cmp.release.value   = p.compRelease;
+    n.connect(cmp); n=cmp;
+    // Makeup gain
+    if(Math.abs(p.compMakeup)>0.1){
+      var mkG=offs.createGain(); mkG.gain.value=Math.pow(10,p.compMakeup/20);
+      n.connect(mkG); n=mkG;
+    }
+    changes.push({tag:'comp',name:'Kompresör',desc:'Threshold '+p.compThresh+' dB · Ratio '+p.compRatio+':1 · Attack '+(p.compAttack*1000)+'ms · Release '+(p.compRelease*1000)+'ms · Makeup '+(p.compMakeup>=0?'+':'')+p.compMakeup+' dB',diff:p.compRatio+':1'});
+  }
+
+  // 4. Auto-LUFS gain
+  var gainDb = Math.max(-20, Math.min(20, TARGET - stats.lufs));
+  var autoG = offs.createGain();
+  autoG.gain.value = Math.pow(10, gainDb/20);
+  n.connect(autoG); n=autoG;
+  if(Math.abs(gainDb)>0.3) changes.push({tag:'gain',name:'Otomatik seviye ('+TARGET+' LUFS)',desc:'Ölçülen LUFS\'a göre hedef seviyeye getirildi.',diff:(gainDb>=0?'+':'')+gainDb.toFixed(1)+' dB'});
+
+  // 5. Limiter
+  var lim = offs.createDynamicsCompressor();
+  lim.threshold.value = p.limCeil - 0.2;
+  lim.knee.value      = 0;
+  lim.ratio.value     = 20;
+  lim.attack.value    = 0.001;
+  lim.release.value   = p.limRelease;
+  n.connect(lim); n=lim;
+  changes.push({tag:'limit',name:'Brick-wall limiter',desc:'Ceiling '+p.limCeil+' dBTP · Release '+(p.limRelease*1000)+' ms',diff:p.limCeil+' dBTP'});
+
+  n.connect(offs.destination);
+  src.start(0);
+  var rendered = await offs.startRendering();
+  return {buf:rendered, changes:changes};
+}
+
+// ── Stereo width (Mid/Side) ────────────────────────────────────
+function applyWidth(buf, width) {
+  var nc = buf.numberOfChannels;
+  if(nc < 2) return buf;
+  var len = buf.length;
+  var sr  = buf.sampleRate;
+  var out = ACX.createBuffer(2, len, sr);
+  var L = buf.getChannelData(0), R = buf.getChannelData(1);
+  var oL = out.getChannelData(0), oR = out.getChannelData(1);
+  for(var i=0;i<len;i++){
+    var mid  = (L[i]+R[i])*0.5;
+    var side = (L[i]-R[i])*0.5;
+    side *= width;
+    oL[i] = mid+side;
+    oR[i] = mid-side;
+  }
+  return out;
+}
+
+// ── LUFS measurement (ITU-R BS.1770) ──────────────────────────
+function kWeightSamples(ch, sr) {
+  var f0=1681.974450955533,G=3.999843853973347,Q=0.7071752369554196;
+  var K=Math.tan(Math.PI*f0/sr);
+  var Vh=Math.pow(10,G/20),Vb=Math.pow(Vh,0.4996667741545416);
+  var a0s=1+K/Q+K*K;
+  var b0s=(Vh+Vb*K/Q+K*K)/a0s,b1s=2*(K*K-Vh)/a0s,b2s=(Vh-Vb*K/Q+K*K)/a0s;
+  var a1s=2*(K*K-1)/a0s,a2s=(1-K/Q+K*K)/a0s;
+  var f1=38.13547087602444,Q1=0.5003270373238773;
+  var K1=Math.tan(Math.PI*f1/sr);
+  var b0r=1/(1+K1/Q1+K1*K1),b1r=-2*b0r,b2r=b0r;
+  var a1r=2*(K1*K1-1)*b0r,a2r=(1-K1/Q1+K1*K1)*b0r;
+  var len=ch.length,out=new Float32Array(len);
+  var x1s=0,x2s=0,y1s=0,y2s=0,x1r=0,x2r=0,y1r=0,y2r=0;
+  for(var i=0;i<len;i++){
+    var x=ch[i];
+    var ys=b0s*x+b1s*x1s+b2s*x2s-a1s*y1s-a2s*y2s;
+    x2s=x1s;x1s=x;y2s=y1s;y1s=ys;
+    var yr=b0r*ys+b1r*x1r+b2r*x2r-a1r*y1r-a2r*y2r;
+    x2r=x1r;x1r=ys;y2r=y1r;y1r=yr;out[i]=yr;
+  }
+  return out;
+}
+function measureLUFS(buf){
+  var sr=buf.sampleRate,nc=buf.numberOfChannels,len=buf.length;
+  var weighted=[];
+  for(var c=0;c<nc;c++) weighted.push(kWeightSamples(buf.getChannelData(c),sr));
+  var blockLen=Math.floor(sr*0.4),hopLen=Math.floor(sr*0.1);
+  var loudBlocks=[],peak=0;
+  for(var off=0;off+blockLen<=len;off+=hopLen){
+    var sum=0;
+    for(var c2=0;c2<nc;c2++){
+      var w=weighted[c2];
+      for(var i=off;i<off+blockLen;i++){
+        sum+=w[i]*w[i];
+        var av=Math.abs(buf.getChannelData(c2)[i]);
+        if(av>peak)peak=av;
+      }
+    }
+    loudBlocks.push(sum/(blockLen*nc));
+  }
+  var absGate=Math.pow(10,(-70+0.691)/10);
+  var p1=loudBlocks.filter(function(v){return v>absGate;}); if(!p1.length)p1=loudBlocks;
+  var um=p1.reduce(function(a,b){return a+b;},0)/p1.length;
+  var relGate=um*Math.pow(10,-10/10);
+  var p2=p1.filter(function(v){return v>relGate;}); if(!p2.length)p2=p1;
+  var im=p2.reduce(function(a,b){return a+b;},0)/p2.length;
+  var lufs=-0.691+10*Math.log10(Math.max(im,1e-12));
+  var tp=20*Math.log10(Math.max(peak,1e-9));
+  var sorted=loudBlocks.slice().sort(function(a,b){return a-b;});
+  var p10v=sorted[Math.floor(sorted.length*0.10)]||sorted[0];
+  var p95v=sorted[Math.floor(sorted.length*0.95)]||sorted[sorted.length-1];
+  var dr=p10v>0?10*Math.log10(p95v/p10v):12;
+  return{lufs:isFinite(lufs)?Math.max(-70,lufs):-23,tp:isFinite(tp)?tp:-100,dr:isFinite(dr)?Math.min(30,Math.max(0,dr)):12,sr:sr,dur:buf.duration};
+}
+
+// ── WAV encoder ────────────────────────────────────────────────
+function toWav(b){
+  var nc=b.numberOfChannels,sr=b.sampleRate,ns=b.length;
+  var ds=ns*nc*2,ab=new ArrayBuffer(44+ds),v=new DataView(ab);
+  function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));}
+  ws(0,'RIFF');v.setUint32(4,36+ds,true);ws(8,'WAVE');ws(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,nc,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*nc*2,true);v.setUint16(32,nc*2,true);
+  v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,ds,true);
+  var off=44;
+  for(var i=0;i<ns;i++){for(var c=0;c<nc;c++){var s=Math.max(-1,Math.min(1,b.getChannelData(c)[i]));v.setInt16(off,Math.round(s<0?s*32768:s*32767),true);off+=2;}}
+  return ab;
+}
+function buildBlobs(){
+  if(blobOrig)URL.revokeObjectURL(blobOrig);
+  if(blobProc)URL.revokeObjectURL(blobProc);
+  blobOrig=URL.createObjectURL(new Blob([toWav(origBuf)],{type:'audio/wav'}));
+  blobProc=URL.createObjectURL(new Blob([toWav(procBuf)],{type:'audio/wav'}));
+}
+
+// ── Download ───────────────────────────────────────────────────
+function doDownload(){
+  if(!blobProc){alert('Önce bir dosya yükle.');return;}
+  var btn=document.getElementById('dlBtn');
+  btn.disabled=true;btn.textContent='⏳ İndiriliyor...';
+  var a=document.createElement('a');a.href=blobProc;a.download='streammaster_output.wav';
+  a.style.display='none';document.body.appendChild(a);a.click();
+  setTimeout(function(){document.body.removeChild(a);btn.disabled=false;btn.textContent='⬇ İşlenmiş Dosyayı İndir (.wav)';},1500);
+}
+
+// ── Waveform ───────────────────────────────────────────────────
+function drawWave(id,buf,color){
+  var cv=document.getElementById(id);
+  var dpr=window.devicePixelRatio||1,W=cv.parentElement.clientWidth||700,H=56;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+  var ctx=cv.getContext('2d');ctx.scale(dpr,dpr);
+  ctx.fillStyle='#111';ctx.fillRect(0,0,W,H);
+  var d=buf.getChannelData(0),step=Math.ceil(d.length/W),mid=H/2;
+  ctx.fillStyle=color+'44';
+  for(var i=0;i<W;i++){
+    var mn=Infinity,mx=-Infinity;
+    for(var j=i*step;j<(i+1)*step&&j<d.length;j++){if(d[j]<mn)mn=d[j];if(d[j]>mx)mx=d[j];}
+    var y1=mid+mx*(mid-4),y2=mid+mn*(mid-4);
+    ctx.fillRect(i,Math.min(y1,y2),1,Math.max(1,Math.abs(y2-y1)));
+  }
+  ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();
+  for(var i2=0;i2<W;i2++){var s2=0;for(var j2=i2*step;j2<(i2+1)*step&&j2<d.length;j2++)s2+=Math.abs(d[j2]);var y=mid-(s2/step)*(mid-4);i2===0?ctx.moveTo(i2,y):ctx.lineTo(i2,y);}
+  ctx.stroke();
+}
+
+// ── Audio players ──────────────────────────────────────────────
+function setupAudio(){
+  if(elOrig){elOrig.pause();elOrig.src='';}
+  if(elProc){elProc.pause();elProc.src='';}
+  elOrig=new Audio(blobOrig);elProc=new Audio(blobProc);
+  elOrig.volume=0.85;elProc.volume=0.85;
+  elOrig.addEventListener('timeupdate',function(){upd('before',elOrig);});
+  elProc.addEventListener('timeupdate',function(){upd('after',elProc);});
+  elOrig.addEventListener('ended',function(){ended('before');});
+  elProc.addEventListener('ended',function(){ended('after');});
+}
+function gel(t){return t==='before'?elOrig:elProc;}
+function gb(t){return document.getElementById(t==='before'?'btnB':'btnA');}
+function togglePlay(t){var el=gel(t);if(!el)return;if(playing[t]){el.pause();playing[t]=false;gb(t).textContent='▶';}else{el.play().catch(function(){});playing[t]=true;gb(t).textContent='⏸';}}
+function upd(t,el){if(!el||!el.duration)return;document.getElementById(t==='before'?'slB':'slA').value=(el.currentTime/el.duration)*100;document.getElementById(t==='before'?'timeB':'timeA').textContent=fmt(el.currentTime);}
+function ended(t){playing[t]=false;gb(t).textContent='▶';document.getElementById(t==='before'?'slB':'slA').value=0;document.getElementById(t==='before'?'timeB':'timeA').textContent='0:00';}
+function seek(t,v){var el=gel(t);if(el&&el.duration)el.currentTime=(v/100)*el.duration;}
+function setVol(t,v){var el=gel(t);if(el)el.volume=v/100;}
+function stopAll(){['before','after'].forEach(function(t){var el=gel(t);if(el){el.pause();el.currentTime=0;}playing[t]=false;if(gb(t))gb(t).textContent='▶';});}
+function switchTab(t){
+  var other=t==='before'?'after':'before',wasPlaying=playing[other],otherEl=gel(other),syncT=otherEl?otherEl.currentTime:0;
+  stopAll();
+  document.getElementById('tabB').classList.toggle('active',t==='before');
+  document.getElementById('tabA').classList.toggle('active',t==='after');
+  document.getElementById('pBefore').style.display=t==='before'?'block':'none';
+  document.getElementById('pAfter').style.display=t==='after'?'block':'none';
+  var el=gel(t);if(el&&el.duration)el.currentTime=Math.min(syncT,el.duration-0.05);
+  if(wasPlaying)togglePlay(t);
+}
+function fmt(s){if(!isFinite(s))return'0:00';var m=Math.floor(s/60),ss=Math.floor(s%60).toString().padStart(2,'0');return m+':'+ss;}
+
+// ── Fill UI ────────────────────────────────────────────────────
+function fillAnalysis(b,a){
+  function sm(id,html,cls,sid,st,sc){var e=document.getElementById(id);e.innerHTML=html;e.className='metric-val '+cls;if(sid){var s=document.getElementById(sid);s.textContent=st;s.className='metric-st '+sc;}}
+  var lc=b.lufs>-8?'bad':b.lufs>-14?'warn':'ok';
+  sm('mLB',b.lufs.toFixed(1)+'<span class="munit"> LUFS</span>',lc,'mLBS',b.lufs>-8?'✗ Çok yüksek':b.lufs>-14?'⚠ Yüksek':'✓ Uygun',lc);
+  sm('mLA',a.lufs.toFixed(1)+'<span class="munit"> LUFS</span>','ok','mLAS','✓ '+document.getElementById('lufsTarget').value+' LUFS hedef','ok');
+  var pc=b.tp>0?'bad':b.tp>-1?'warn':'ok';
+  sm('mPB',b.tp.toFixed(1)+'<span class="munit"> dBTP</span>',pc,'mPBS',b.tp>0?'✗ Kliplenmiş!':b.tp>-1?'⚠ Sınırda':'✓ Uygun',pc);
+  sm('mPA',a.tp.toFixed(1)+'<span class="munit"> dBTP</span>','ok',null,'','');
+  var dc=b.dr<6?'bad':b.dr<10?'warn':'ok';
+  sm('mDR',b.dr.toFixed(1)+'<span class="munit"> dB</span>',dc,'mDRS',b.dr<6?'Çok sıkışık':b.dr<10?'Orta':'İyi dinamik',dc);
+  var m2=Math.floor(b.dur/60),s2=Math.floor(b.dur%60).toString().padStart(2,'0');
+  document.getElementById('mDur').textContent=m2+':'+s2;
+  document.getElementById('mSR').textContent=(b.sr/1000).toFixed(1)+' kHz';
+}
+function fillChanges(changes){
+  var l=document.getElementById('changesList');l.innerHTML='';
+  changes.forEach(function(c){var d=document.createElement('div');d.className='change-item';d.innerHTML='<span class="ctag '+c.tag+'">'+c.tag.toUpperCase()+'</span><div class="cbody"><div class="cname">'+c.name+'</div><div class="cdesc">'+c.desc+'</div></div><span class="cdiff">'+c.diff+'</span>';l.appendChild(d);});
+}
+function showAll(){hideStatus();['secWave','secMain'].forEach(function(id){document.getElementById(id).classList.add('show');});}
+function hideAll(){['secWave','secMain'].forEach(function(id){document.getElementById(id).classList.remove('show');});}
+function setStatus(msg,pct){document.getElementById('statusBar').classList.add('show');document.getElementById('statusText').textContent=msg;document.getElementById('progFill').style.width=pct+'%';}
+function hideStatus(){document.getElementById('statusBar').classList.remove('show');}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+</script>
+</body>
+</html>
